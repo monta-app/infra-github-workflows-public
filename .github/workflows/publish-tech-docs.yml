@@ -26,15 +26,7 @@ permissions:
 jobs:
   publish-techdocs-site:
     runs-on: ${{ inputs.runner }}
-
-    env:
-      TECHDOCS_S3_BUCKET_NAME: ${{ inputs.storage-name }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.TECHDOCS_AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.TECHDOCS_AWS_SECRET_ACCESS_KEY }}
-      AWS_REGION: 'eu-west-1'
-      ENTITY_NAMESPACE: 'default'
-      ENTITY_KIND: 'Component'
-      ENTITY_NAME: ${{ github.event.repository.name }}
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -71,4 +63,10 @@ jobs:
         run: techdocs-cli generate --no-docker --verbose
 
       - name: Publish docs site
-        run: techdocs-cli publish --publisher-type awsS3 --storage-name "$TECHDOCS_S3_BUCKET_NAME" --entity "$ENTITY_NAMESPACE/$ENTITY_KIND/$ENTITY_NAME"
+        env:
+          TECHDOCS_S3_BUCKET_NAME: ${{ inputs.storage-name }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.TECHDOCS_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TECHDOCS_AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: 'eu-west-1'
+          ENTITY_NAME: ${{ github.event.repository.name }}
+        run: techdocs-cli publish --publisher-type awsS3 --storage-name "$TECHDOCS_S3_BUCKET_NAME" --entity "default/Component/$ENTITY_NAME"

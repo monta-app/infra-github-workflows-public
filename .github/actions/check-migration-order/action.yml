@@ -39,4 +39,4 @@ runs:
         MIGRATION_PATHS: ${{ inputs.migration-paths }}
         NAMING_PATTERN: ${{ inputs.naming-pattern }}
       run: |
-        "${{ github.action_path }}/check-migration-order.sh"
+        "$GITHUB_ACTION_PATH/check-migration-order.sh"

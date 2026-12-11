@@ -14,6 +14,8 @@ This repository is public. It holds the reusable workflows and actions that Mont
 
 ```bash
 actionlint
+shellcheck .github/actions/*/*.sh .github/actions/*/test/*.sh
+uvx zizmor --offline --config .github/zizmor.yml .github
 bash .github/actions/pr-title-check/test/test-check-pr-title.sh
 bash .github/actions/workflow-comment-check/test/test-check-workflow-comments.sh
 ```

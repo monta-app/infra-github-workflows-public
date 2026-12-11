@@ -6,10 +6,9 @@ renames or deletes a committed migration.
 
 ## Why
 
-Flyway runs without `outOfOrder` in our services. A migration whose version sorts
-before one that is already applied fails validation, which kills the deploy's
-migration step — for services using an ArgoCD `PreSync` hook that means the sync
-never completes and the environment silently stays on the old image.
+Flyway runs without `outOfOrder` by default. A migration whose version sorts
+before one that is already applied fails validation, which fails the deploy's
+migration step and leaves the environment on the old version.
 
 For example, a PR that adds `V2026.09.02.10.00` and merges *after* one that added
 `V2026.09.04.10.00` leaves `09.02` pending behind an already-applied version, and
@@ -33,9 +32,12 @@ jobs:
   check-migration-order:
     name: Check Migration Order
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - uses: monta-app/infra-github-workflows-public/.github/actions/check-migration-order@main

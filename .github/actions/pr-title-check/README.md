@@ -38,7 +38,7 @@ A repo whose merge queue pushes to its own branches and requires the check adds 
 
 - `feat(hub): add the site map [WEB-123]`
 - `fix: crash on login [NOJIRA]`
-- `refactor!: change the API response format [SF-78]`
+- `refactor!: change the API response format [XY-78]`
 - `[staging] fix: update the database timeout [OPS-9]`
 - `Revert "feat(hub): add the site map [WEB-123]"`
 

@@ -1,44 +1,25 @@
 #!/usr/bin/env bash
-#
-# Fails when this branch adds a Flyway migration that does not sort after every
-# migration already on the base branch, or when it touches a committed one.
-#
-# Env:
-#   BASE_REF         branch to compare against, e.g. "main" (not a full ref)
-#   MIGRATION_PATHS  newline-separated migration roots; each is an INDEPENDENT
-#                    Flyway version namespace. Empty means auto-discover.
-#   NAMING_PATTERN   ERE every newly added migration filename must match
 set -euo pipefail
 
 : "${BASE_REF:?BASE_REF is required}"
 : "${NAMING_PATTERN:?NAMING_PATTERN is required}"
 MIGRATION_PATHS="${MIGRATION_PATHS:-}"
 
-# merge-base needs real history; a shallow clone silently yields the wrong
-# answer rather than failing, so deepen instead of trusting the caller.
 if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
     echo "Repository is shallow, unshallowing to get a usable merge base..."
     git fetch --unshallow --quiet
 fi
 
-git fetch origin "$BASE_REF" --quiet
+if ! git rev-parse --verify --quiet "origin/$BASE_REF" >/dev/null; then
+    git fetch origin "$BASE_REF" --quiet
+fi
 base="origin/$BASE_REF"
 merge_base=$(git merge-base HEAD "$base")
 
-# Strip directory, the B/V prefix and the __description suffix.
 versions() { sed -E 's|.*/||; s|^[BV]||; s|__.*$||'; }
 
-# Only versioned (V) and baseline (B) migrations have a version. Repeatable
-# (R__) and callback files have none, and would otherwise parse as e.g. "R",
-# which sort -V places after every timestamp.
 versioned() { grep -E '(^|/)[BV][0-9][^/]*\.sql$' || true; }
 
-# A root is a directory named "migration" under src/main/resources holding at
-# least one .sql somewhere beneath it -- NOT every directory that contains a
-# .sql. Flyway pools all of a root's subdirectories (common/, <env>/,
-# stored/procedures/) into one version namespace, so treating those
-# subdirectories as separate roots would let a migration that Flyway rejects as
-# out of order pass the check.
 discover_in_worktree() {
     find . -type d -name migration \
         -path '*/src/main/resources/*' \
@@ -51,8 +32,6 @@ discover_in_worktree() {
         done || true
 }
 
-# Also derive roots from the base branch, so deleting a whole root in this PR
-# cannot make it escape the check by simply no longer existing on disk.
 discover_in_base() {
     git ls-tree -r --name-only "$base" |
         grep -E '(^|/)src/main/resources/(.*/)?migration/.*\.sql$' |
@@ -83,8 +62,6 @@ checked=0
 check_root() {
     local migrations="$1"
 
-    # The base branch is the authority on whether a root exists: a PR adding the
-    # very first migration to a new root must still be checked.
     if [ -z "$(git ls-tree -r --name-only "$base" -- "$migrations")" ] &&
         [ ! -d "$migrations" ]; then
         echo "  no such path on $base or in the working tree — skipping"
@@ -92,9 +69,6 @@ check_root() {
     fi
     checked=$((checked + 1))
 
-    # The ceiling is the highest version anywhere under this root on the base
-    # branch TIP -- not on the merge base, which is what lets a stale branch
-    # merge a migration behind one that is already applied.
     local base_max
     base_max=$(
         git ls-tree -r --name-only "$base" -- "$migrations" |
@@ -102,9 +76,6 @@ check_root() {
     )
     echo "  newest migration on $base: ${base_max:-<none>}"
 
-    # A committed migration's checksum is recorded in flyway_schema_history, so
-    # editing, renaming or deleting one breaks validation on every environment
-    # that already applied it.
     local file name version newest
     while read -r file; do
         [ -n "$file" ] || continue
