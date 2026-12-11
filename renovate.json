@@ -1,0 +1,20 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "semanticCommits": "enabled",
+  "prConcurrentLimit": 2,
+  "rebaseWhen": "conflicted",
+  "packageRules": [
+    {
+      "description": "Do not pin monta-app's own actions and reusable workflows, which track @main",
+      "matchManagers": ["github-actions"],
+      "pinDigests": false,
+      "matchPackageNames": [
+        "/^monta-app//"
+      ]
+    }
+  ]
+}
