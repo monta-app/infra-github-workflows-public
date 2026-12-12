@@ -60,4 +60,4 @@ jobs:
           fetch-depth: 0
 
       - name: Check for new comments in workflows and actions
-        uses: ./.github/actions/workflow-comment-check # zizmor: ignore[self-repository] actionlint does not support $/ yet (rhysd/actionlint#711)
+        uses: $/.github/actions/workflow-comment-check
