@@ -1,0 +1,196 @@
+name: Build and test (Kotlin)
+on:
+  workflow_call:
+    inputs:
+      runner:
+        required: false
+        type: string
+        default: ubuntu-24.04-arm
+        description: "Runner label for every job"
+      java-version:
+        required: false
+        type: string
+        default: '21'
+        description: "Java version to build and test with (Amazon Corretto)"
+      gradle-module:
+        required: false
+        type: string
+        description: "Gradle module to run the tasks in; the root project when empty"
+      kover-report-path:
+        required: false
+        type: string
+        default: 'build/reports/kover/report.xml'
+        description: "Path to the Kover XML report the coverage comment reads"
+      test-timeout-minutes:
+        required: false
+        type: number
+        default: 30
+        description: "Timeout of the lint and test jobs, in minutes"
+      skip-code-coverage-on-pr:
+        required: false
+        type: boolean
+        default: false
+        description: "Skip the code coverage comment on the pull request"
+      gradle-args:
+        required: false
+        type: string
+        default: "--parallel --build-cache"
+        description: "Arguments passed to every Gradle run"
+      skip-pr-title-check:
+        required: false
+        type: boolean
+        default: false
+        description: "Skip the pull request title check"
+      migration-naming-pattern:
+        required: false
+        type: string
+        default: '^[BV][0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}(\.[0-9]{2})?__.+\.sql$'
+        description: "Extended regular expression every newly added Flyway migration filename must match. Committed migrations are not checked against it."
+    secrets:
+      GHL_USERNAME:
+        required: true
+        description: "GitHub username for resolving packages from GitHub Packages"
+      GHL_PASSWORD:
+        required: true
+        description: "GitHub token for resolving packages from GitHub Packages"
+jobs:
+  setup:
+    name: Setup
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check PR title
+        uses: monta-app/infra-github-workflows-public/.github/actions/pr-title-check@main
+        if: ${{ !inputs.skip-pr-title-check }}
+  check-migration-order:
+    name: Check Migration Order
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check migration order
+        uses: monta-app/infra-github-workflows-public/.github/actions/check-migration-order@main
+        with:
+          naming-pattern: ${{ inputs.migration-naming-pattern }}
+  lint:
+    name: Lint
+    needs: setup
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.test-timeout-minutes }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          filter: blob:none
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: corretto
+          java-version: ${{ inputs.java-version }}
+      - name: Restore Gradle cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with: &gradle-cache-restore
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ github.head_ref }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-${{ github.head_ref }}-
+            ${{ runner.os }}-gradle-
+      - name: Run linter
+        env:
+          GHL_USERNAME: ${{ secrets.GHL_USERNAME }}
+          GHL_PASSWORD: ${{ secrets.GHL_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: monta-app/infra-github-workflows-public/.github/actions/gradle-multi-module@main
+        with:
+          gradle-module: ${{ inputs.gradle-module }}
+          gradle-tasks: 'ktlintCheck'
+          gradle-args: ${{ inputs.gradle-args }}
+  test:
+    name: Test with code coverage
+    needs: setup
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.test-timeout-minutes }}
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Set up JDK
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: corretto
+          java-version: ${{ inputs.java-version }}
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with: *gradle-cache-restore
+      - name: Run tests with coverage
+        env:
+          GHL_USERNAME: ${{ secrets.GHL_USERNAME }}
+          GHL_PASSWORD: ${{ secrets.GHL_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: monta-app/infra-github-workflows-public/.github/actions/gradle-multi-module@main
+        with:
+          gradle-module: ${{ inputs.gradle-module }}
+          gradle-tasks: 'test koverXmlReport koverHtmlReport'
+          gradle-args: ${{ inputs.gradle-args }}
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ inputs.gradle-module || 'test-result' }}
+          path: |
+            ${{ github.workspace }}/build/reports/kover
+            **/reports/tests/test
+            /home/runner/.gradle/daemon/**/daemon-*.out.log
+          retention-days: 2
+          overwrite: true
+      - name: Add code coverage to PR
+        if: ${{ !inputs.skip-code-coverage-on-pr && github.event.pull_request.head.repo.full_name == github.repository }}
+        uses: mi-kas/kover-report@94d69bc9d417de89b808cd5fe846bca2840911bb # v2
+        with:
+          title: Code Coverage ${{ inputs.gradle-module }}
+          path: ${{ inputs.kover-report-path }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          min-coverage-overall: 70
+          min-coverage-changed-files: 70
+          update-comment: true
+          coverage-counter-type: LINE
+      - name: Publish test results
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2
+        if: always()
+        with:
+          files: |
+            **/build/test-results/**/*.xml
+            **/build/test-results/**/*.trx
+            **/build/test-results/**/*.json
+      - name: Save Gradle cache
+        if: ${{ always() && steps.gradle-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ github.head_ref }}-${{ github.sha }}
