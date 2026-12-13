@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
 
       - name: Run actionlint
-        uses: reviewdog/action-actionlint@21b0d2b49e827194ccb5d015624c00b5a84c093b # v1
+        uses: reviewdog/action-actionlint@21b0d2b49e827194ccb5d015624c00b5a84c093b # v1.85.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           reporter: github-pr-review
@@ -60,4 +60,4 @@ jobs:
           fetch-depth: 0
 
       - name: Check for new comments in workflows and actions
-        uses: ./.github/actions/workflow-comment-check
+        uses: $/.github/actions/workflow-comment-check
