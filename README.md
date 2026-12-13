@@ -9,7 +9,6 @@ Reusable GitHub Actions workflows and actions for Monta's public repositories. E
 | `workflow-comment-check.yml` | Fails a pull request that adds a full-line comment to a workflow or action | `runner` | none |
 | `zizmor.yml` | Audits the caller's workflows with zizmor, using this repository's policy | `runner` | none |
 | `gradle-dependency-submission.yml` | Submits a Gradle build's resolved dependencies to GitHub's dependency graph, on the default branch only | `runner`, `java-version`, `build-root-directory`, `best-effort`, `dependency-development-configurations`, `s3-cache-bucket` | `GHL_USERNAME`, `GHL_PASSWORD`, `GH_ACTION_ACCESS_KEY_ID`, `GH_ACTION_SECRET_ACCESS_KEY` (all optional) |
-| `publish-tech-docs.yml` | Builds the repository's TechDocs site and publishes it to S3 | `runner`, `storage-name` (required) | `TECHDOCS_AWS_ACCESS_KEY_ID`, `TECHDOCS_AWS_SECRET_ACCESS_KEY` |
 | `pull-request-kotlin.yml` | PR title check, Flyway migration order, ktlint, and tests with Kover coverage | `runner`, `java-version`, `gradle-module`, `kover-report-path`, `test-timeout-minutes`, `skip-code-coverage-on-pr`, `gradle-args`, `skip-pr-title-check`, `migration-naming-pattern` | `GHL_USERNAME`, `GHL_PASSWORD` |
 
 ## Usage
